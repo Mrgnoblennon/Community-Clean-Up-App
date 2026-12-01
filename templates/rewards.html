@@ -6,23 +6,7 @@
   {% if balance is not none %}<p class="rewards-balance">Your balance: <strong>{{ balance }} points</strong></p>{% else %}<p><a class="btn" href="{{ url_for('participant_login') }}">Log in to earn and redeem points</a></p>{% endif %}</section>
   {% with messages=get_flashed_messages() %}{% if messages %}{% for message in messages %}<p class="rewards-notice" role="status">{{ message }}</p>{% endfor %}{% endif %}{% endwith %}
   <section><h2>Available Rewards</h2><div class="rewards-grid">
-  {% for reward in rewards %}<article class="reward-card">{% set title = reward.title|lower %}
-  <span class="reward-icon" aria-hidden="true">
-    {% if 'coffee' in title or 'café' in title or 'cafe' in title %}☕
-    {% elif 'pizza' in title %}🍕
-    {% elif 'burger' in title %}🍔
-    {% elif 'smoothie' in title or 'juice' in title %}🥤
-    {% elif 'ice cream' in title or 'gelato' in title %}🍦
-    {% elif 'plant' in title or 'seed' in title %}🪴
-    {% elif 'bottle' in title %}💧
-    {% elif 'bag' in title or 'tote' in title %}🛍️
-    {% elif 'meal' in title or 'food' in title or 'lunch' in title %}🍽️
-    {% elif 'movie' in title or 'cinema' in title %}🎬
-    {% elif 'gym' in title or 'fitness' in title %}🏋️
-    {% elif 'discount' in title or '%' in title %}🏷️
-    {% elif 'voucher' in title or 'gift card' in title %}🎟️
-    {% else %}🎁{% endif %}
-  </span><p class="reward-business">{{ reward.business_name }}</p><h3>{{ reward.title }}</h3><p>{{ reward.description }}</p><p><strong>{{ reward.cost }} points</strong> · {{ reward.stock }} left</p>
+  {% for reward in rewards %}<article class="reward-card"><span class="reward-icon">🎁</span><p class="reward-business">{{ reward.business_name }}</p><h3>{{ reward.title }}</h3><p>{{ reward.description }}</p><p><strong>{{ reward.cost }} points</strong> · {{ reward.stock }} left</p>
   {% if balance is not none %}<form method="POST" action="{{ url_for('redeem_reward',reward_id=reward.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn" type="submit" {% if reward.stock == 0 or balance < reward.cost %}disabled{% endif %}>{{ 'Out of stock' if reward.stock == 0 else 'Not enough points' if balance < reward.cost else 'Redeem Reward' }}</button></form>{% endif %}</article>
   {% else %}<p>No rewards available yet. Check back soon!</p>{% endfor %}
   </div></section>
