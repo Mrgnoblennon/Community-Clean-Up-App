@@ -322,7 +322,6 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     filterEvents();
-});
 
     // Change map centre without changing the event filters.
     const cityPicker = document.getElementById('mapCity');
@@ -331,21 +330,27 @@ window.addEventListener('DOMContentLoaded', () => {
     cityPicker.addEventListener('change', () => {
         const [lat, lng, zoom] = cityPicker.value.split(',').map(Number);
         moveMap(lat, lng, zoom);
-        localStorage.setItem('cleanup_map_location', cityPicker.value);
+        try { localStorage.setItem('cleanup_map_location', cityPicker.value); } catch (error) { /* storage may be blocked */ }
         locationFeedback.textContent = 'Map moved. All events remain available.';
     });
-    const previousLocation = localStorage.getItem('cleanup_map_location');
+    let previousLocation = null;
+    try { previousLocation = localStorage.getItem('cleanup_map_location'); } catch (error) { /* storage may be blocked */ }
     if (previousLocation && [...cityPicker.options].some(o => o.value === previousLocation)) {
         cityPicker.value = previousLocation;
         const [lat, lng, zoom] = previousLocation.split(',').map(Number);
         moveMap(lat, lng, zoom);
     }
     document.getElementById('useMyLocation').addEventListener('click', () => {
+        if (!window.isSecureContext) { locationFeedback.textContent = 'GPS requires HTTPS or localhost. Select a city instead.'; return; }
         if (!navigator.geolocation) { locationFeedback.textContent = 'Location is not supported in this browser.'; return; }
         locationFeedback.textContent = 'Requesting permission…';
+        const button = document.getElementById('useMyLocation');
+        button.disabled = true;
+        let finished = false;
+        const timer = setTimeout(() => { finished = true; button.disabled = false; locationFeedback.textContent = 'Location request timed out. Check browser permissions or select a city.'; }, 15000);
         navigator.geolocation.getCurrentPosition(
-            position => { moveMap(position.coords.latitude, position.coords.longitude, 12); locationFeedback.textContent = 'Map centred on your location.'; },
-            () => { locationFeedback.textContent = 'Location unavailable or permission denied.'; },
+            position => { if (finished) return; clearTimeout(timer); button.disabled = false; moveMap(position.coords.latitude, position.coords.longitude, 12); locationFeedback.textContent = 'Map centred on your location.'; },
+            error => { if (finished) return; clearTimeout(timer); button.disabled = false; locationFeedback.textContent = error.code === 1 ? 'Location permission denied. Allow location in browser settings or select a city.' : 'Location unavailable. Try again or select a city.'; },
             {timeout: 10000, enableHighAccuracy: false}
         );
     });
@@ -354,5 +359,6 @@ window.addEventListener('DOMContentLoaded', () => {
         if (activeMarkers.length) map.fitBounds(L.featureGroup(activeMarkers).getBounds().pad(0.12));
         locationFeedback.textContent = activeMarkers.length ? 'Showing all matching event locations.' : 'No visible event markers.';
     });
+});
 </script>
 {% endblock %}
