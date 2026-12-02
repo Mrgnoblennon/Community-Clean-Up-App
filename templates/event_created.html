@@ -28,4 +28,24 @@
             </a>
         </section>
     </main>
+    <dialog id="event-success" class="donation-success" aria-labelledby="event-success-title">
+        <div class="donation-sparkles" aria-hidden="true">✦ <span>📅</span> ✦</div>
+        <p class="donation-unlock">COMMUNITY LEADER</p>
+        <h2 id="event-success-title">Event created!</h2>
+        <p>Your clean-up is ready for the community.</p>
+        <div class="donation-receipt">
+            <h3>{{ event.name }}</h3>
+            <span>📍 {{ event.location }}</span>
+            <span>📅 {{ event.date }} · {{ event.time }}</span>
+            <span>{{ event.capacity }} participant spaces</span>
+        </div>
+        <a class="btn" href="{{ url_for('event_details', event_id=event.id) }}">View Event</a>
+        <form method="dialog"><button class="btn" type="submit">Close</button></form>
+    </dialog>
+{% endblock %}
+{% block scripts %}
+<script>
+    // reveal the celebration after the successful action
+    document.getElementById('event-success').showModal();
+</script>
 {% endblock %}

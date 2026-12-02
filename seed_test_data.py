@@ -187,10 +187,12 @@ def seed_accounts(database):
             pass
 
     accounts = [
-        ('Demo Admin', 'demo.admin@example.invalid', 'organiser', 1, 1),
-        ('Demo Organiser', 'demo.organiser@example.invalid', 'organiser', 1, 0),
-        ('Demo Pending Organiser', 'demo.pending@example.invalid', 'organiser', 0, 0),
-        ('Demo Participant', 'demo.participant@example.invalid', 'participant', 1, 0),
+        ('Alex Morgan', 'demo.admin@example.invalid', 'organiser', 1, 1),
+        ('Jamie Wilson', 'demo.organiser@example.invalid', 'organiser', 1, 0),
+        ('Taylor Reed', 'demo.pending@example.invalid', 'organiser', 0, 0),
+        ('Chase Barrett-Brown', 'cbb@gmail.com', 'participant', 1, 0),
+        ('Jordan Lee', 'demo.new@example.invalid', 'participant', 1, 0),
+        ('Sam Parker', 'demo.second@example.invalid', 'organiser', 1, 0),
     ]
     created = 0
     with sqlite3.connect(database) as connection:
@@ -212,6 +214,80 @@ def seed_accounts(database):
     print(f'Password for demo accounts: {credentials["password"]}')
     print(f'Credentials saved locally to: {credential_path}')
 
+
+def seed_showcase(database):
+    # Reuse application migrations without starting the web server.
+    import os
+    os.chdir(database.parent.parent)
+    os.environ.setdefault('FLASK_SECRET_KEY', secrets.token_urlsafe(32))
+    import app
+    from rewards import record_attendance_points, reconcile_monthly_bonus
+    password = json.loads((database.parent / 'demo_credentials.json').read_text())['password']
+    today = date.today()
+    with sqlite3.connect(database) as c:
+        c.execute('PRAGMA foreign_keys=ON')
+        c.execute('CREATE TABLE IF NOT EXISTS showcase_seed (key TEXT PRIMARY KEY)')
+        if c.execute("SELECT 1 FROM showcase_seed WHERE key='v1'").fetchone():
+            print('Showcase already seeded; existing activity preserved.')
+            return
+        def user(email):
+            return c.execute('SELECT id FROM users WHERE email=?', (email,)).fetchone()[0]
+        participant = user('cbb@gmail.com')
+        newcomer = user('demo.new@example.invalid')
+        owner = user('demo.organiser@example.invalid')
+        second = user('demo.second@example.invalid')
+        def event(key, title, location, lat, lng, day, capacity=20, organiser=owner, cancelled=0):
+            eid = c.execute("""INSERT INTO events(name,location,latitude,longitude,date,time,registered,capacity,
+                description,equipment,safety_instructions,organiser_id,cancelled,cancellation_reason)
+                VALUES(?,?,?,?,?,'09:00-11:00',0,?,?,?,?,?,?,?)""",
+                (title,location,lat,lng,day.isoformat(),capacity,'Collect litter and care for shared public spaces.',
+                 'Gloves, bags and enclosed shoes','Follow organiser instructions.',organiser,cancelled,
+                 'Unsafe weather conditions' if cancelled else None)).lastrowid
+            c.execute('INSERT INTO seeded_events VALUES (?,?)', ('showcase-'+key,eid))
+            return eid
+        def booking(eid, uid, name, email, attended=0, count=1):
+            rid = c.execute("""INSERT INTO registrations(event_id,user_id,name,email,attendee_count,attended,
+                attendance_marked_at,attendance_marked_by,phone) VALUES(?,?,?,?,?,?,?,?,?)""",
+                (eid,uid,name,email,count,attended,today.isoformat()+' 12:00:00' if attended else None,
+                 owner if attended else None,'0400000000')).lastrowid
+            c.execute('UPDATE events SET registered=registered+? WHERE id=?',(count,eid))
+            return rid
+        # Three confirmed events in the previous calendar month earn 450 points.
+        previous = today.replace(day=1)-timedelta(days=1)
+        sites = [('South Beach','Fremantle',-32.073,115.751),('Leighton Beach','North Fremantle',-32.029,115.750),
+                 ('Point Walter','Bicton',-32.011,115.788)]
+        for i,(title,location,lat,lng) in enumerate(sites):
+            day = previous.replace(day=5+i*7)
+            eid = event('history-'+str(i),title+' Volunteer Day',location,lat,lng,day)
+            rid = booking(eid,participant,'Chase Barrett-Brown','cbb@gmail.com',1)
+            record_attendance_points(c,participant,rid,True)
+            reconcile_monthly_bonus(c,participant,day.isoformat()[:7])
+        upcoming = event('upcoming','Port Beach Community Clean-Up','North Fremantle',-32.039,115.748,today+timedelta(days=7))
+        booking(upcoming,participant,'Chase Barrett-Brown','cbb@gmail.com')
+        booking(upcoming,newcomer,'Jordan Lee','demo.new@example.invalid')
+        event('other','Hyde Park Volunteer Day','Perth',-31.938,115.863,today+timedelta(days=10),organiser=second)
+        cancelled = event('cancelled','Coogee Coastal Care','Coogee',-32.115,115.762,today+timedelta(days=5),cancelled=1)
+        booking(cancelled,newcomer,'Jordan Lee','demo.new@example.invalid')
+        c.execute('INSERT INTO cancellation_notifications VALUES (?,?,?)',(cancelled,'demo.new@example.invalid','Unsafe weather conditions'))
+        full = event('full','Cottesloe Community Day','Cottesloe',-31.994,115.751,today+timedelta(days=8),capacity=5)
+        booking(full,None,'Casey Smith','demo-showcase-guest@example.invalid',count=5)
+        event('cancel-next','Bathers Beach Volunteer Day','Fremantle',-32.057,115.744,today+timedelta(days=12))
+        for name,email,approved in [('Coastal Coffee Co.','demo.coffee@example.invalid',1),('Green Living Store','demo.eco@example.invalid',1),('Neighbourhood Bakery','demo.bakery@example.invalid',0)]:
+            cur = c.execute('INSERT OR IGNORE INTO businesses(name,email,password_hash,approved) VALUES(?,?,?,?)',
+                (name,email,generate_password_hash(password),approved))
+            if cur.rowcount and approved:
+                gifts = [('Free Coffee','Enjoy a complimentary coffee of your choice.',50,12),('Cafe Lunch Voucher','Enjoy lunch at our local café.',150,5)] if 'coffee' in email else [('Reusable Tote Bag','A reusable tote for everyday shopping.',100,8),('Reusable Water Bottle','A reusable water bottle for your next clean-up.',250,4),('Eco Starter Kit','Everyday essentials for a more sustainable lifestyle.',600,3),('Bamboo Cutlery Set','Currently out of stock',80,0)]
+                for title,description,cost,stock in gifts:
+                    c.execute('INSERT INTO rewards(business_id,title,description,cost,stock) VALUES(?,?,?,?,?)',(cur.lastrowid,title,description,cost,stock))
+        for lat,lng,description in [(-32.056,115.744,'Plastic wrappers near the foreshore.'),(-32.029,115.750,'Discarded bottles near the beach path.'),(-31.938,115.863,'Litter around the picnic area.')]:
+            c.execute('INSERT INTO litter_reports(user_id,latitude,longitude,description) VALUES(?,?,?,?)',(participant,lat,lng,description))
+        for i,(amount,name) in enumerate([(2500,'Community Supporter'),(5000,'Anonymous'),(1000,'Local Volunteer')]):
+            c.execute('INSERT OR IGNORE INTO donations(amount_cents,donor_name,submission_token) VALUES(?,?,?)',(amount,name,'showcase-demo-'+str(i)))
+        c.execute("INSERT INTO showcase_seed VALUES ('v1')")
+    print('Showcase seeded: 450 initial points, six rewards, three businesses, local events, litter reports and $85 simulated donations.')
+    print('Business logins: demo.coffee@example.invalid, demo.eco@example.invalid, demo.bakery@example.invalid (same demo password).')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Add Australian clean-up events for testing')
     parser.add_argument('--count',type=int,default=30,help='Number of generated events (default 30)')
@@ -224,3 +300,4 @@ if __name__ == '__main__':
     seed_accounts(database)
     if not args.accounts_only:
         seed(args.count,database,reduce=args.reduce_demo)
+        seed_showcase(database)

@@ -1845,3 +1845,34 @@ fieldset.event-card legend {
 .home-header > nav a, .shared-site-header > nav a, .details-header > nav a {
     font-size: .9rem; padding: 8px 12px; white-space: nowrap;
 }
+
+/* donation celebration and compact mobile layout */
+.donation-page .donate-grid { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.donation-page .donate-amounts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+.donation-page .donate-amounts .btn { width:100%; padding:10px 4px; background:var(--surface-green); }
+.donation-page .donate-amounts .btn[aria-pressed="true"] { background:var(--lime); border-color:var(--green); }
+.donation-success { width:min(420px,calc(100% - 32px)); max-height:calc(100dvh - 32px); overflow:auto; border:2px solid var(--grass); border-bottom-width:7px; border-radius:26px; padding:28px; text-align:center; background:var(--surface); color:var(--text); box-shadow:0 20px 70px #173c2340; }
+.donation-success::backdrop { background:#10251dcc; }
+.donation-sparkles { display:flex; align-items:center; justify-content:center; gap:18px; color:#c69b35; font-size:30px; }
+.donation-sparkles span { display:grid; place-items:center; width:90px; height:90px; border-radius:50%; background:var(--sage); box-shadow:0 0 0 8px var(--surface-green); font-size:48px; animation:donation-pop .5s ease-out; }
+.donation-unlock { font-size:12px; font-weight:900; letter-spacing:2px; color:var(--green); margin-top:24px; }
+.donation-success h2 { font-size:30px; margin:8px 0; }
+.donation-receipt { display:grid; gap:4px; padding:18px; background:var(--surface-green); border-radius:16px; margin:18px 0; }
+.donation-receipt strong { font-size:40px; color:var(--green); }
+.donation-success form { margin:18px 0 0; }
+@keyframes donation-pop { from { transform:scale(.5) rotate(-12deg); opacity:0; } to { transform:scale(1) rotate(0); opacity:1; } }
+@media(prefers-reduced-motion:reduce) { .donation-sparkles span { animation:none; } }
+@media(max-width:700px) {
+ .donation-page .donate-grid { grid-template-columns:minmax(0,1fr); gap:16px; margin:16px 0; }
+ .donation-page .donate-form-card { order:-1; }
+ .donation-page .event-card { margin-top:0; }
+ .donation-page .attendance-hero { padding:22px; }
+ .donation-page .donate-check { align-items:center; min-height:44px; }
+ .donation-page .donate-note { font-size:14px; }
+ .home-header > nav, .explore-page .home-header > nav, .shared-site-header > nav, .details-header > nav { flex-wrap:nowrap; justify-content:flex-start; overflow-x:auto; min-width:0; padding:4px 0 8px; }
+ .home-header > nav a, .shared-site-header > nav a, .details-header > nav a { flex:0 0 auto; min-height:44px; display:flex; align-items:center; }
+ .rewards-grid { grid-template-columns:minmax(0,1fr); }
+ .attendance-control { min-width:0; }
+ .location-toolbar select { max-width:100%; }
+}
+@media(max-width:400px) { .donation-success { padding:20px; } .donation-success h2 { font-size:26px; } }

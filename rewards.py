@@ -148,7 +148,8 @@ def register_reward_routes(app):
         history=c.execute('''SELECT x.created_at,x.points_spent,r.title FROM redemptions x JOIN rewards r ON r.id=x.reward_id
             WHERE x.user_id=? ORDER BY x.id DESC LIMIT 20''',(uid,)).fetchall() if uid else []
         c.close()
-        return render_template('rewards.html', rewards=rewards,balance=balance,history=history,csrf_token=csrf())
+        claimed = session.pop('claimed_reward', None)
+        return render_template('rewards.html', rewards=rewards,balance=balance,history=history,csrf_token=csrf(),claimed=claimed)
 
     @app.route('/rewards/<int:reward_id>/redeem',methods=['POST'])
     @participant_required
@@ -157,7 +158,7 @@ def register_reward_routes(app):
         uid=session['participant_id']; c=db()
         try:
             c.execute('BEGIN IMMEDIATE')
-            reward=c.execute('''SELECT r.id,r.cost,r.stock FROM rewards r JOIN businesses b ON b.id=r.business_id
+            reward=c.execute('''SELECT r.id,r.cost,r.stock,r.title,b.name AS business_name FROM rewards r JOIN businesses b ON b.id=r.business_id
                 WHERE r.id=? AND r.active=1 AND b.approved=1''',(reward_id,)).fetchone()
             if not reward or reward['stock']<1:
                 flash('This reward is unavailable.'); return redirect(url_for('rewards_shop'))
@@ -166,7 +167,8 @@ def register_reward_routes(app):
             c.execute('UPDATE rewards SET stock=stock-1 WHERE id=? AND stock>0',(reward_id,))
             c.execute('INSERT INTO redemptions(user_id,reward_id,points_spent) VALUES(?,?,?)',(uid,reward_id,reward['cost']))
             c.execute('INSERT INTO point_transactions(user_id,amount,reason) VALUES(?,?,?)',(uid,-reward['cost'],'redemption'))
-            c.commit(); flash('Reward redeemed! Show your redemption history to the business to arrange collection.')
+            c.commit()
+            session['claimed_reward'] = {'title': reward['title'], 'business': reward['business_name'], 'cost': reward['cost']}
         except sqlite3.Error:
             c.rollback(); app.logger.exception('Reward redemption failed'); abort(500)
         finally:

@@ -6,11 +6,95 @@
   {% if balance is not none %}<p class="rewards-balance">Your balance: <strong>{{ balance }} points</strong></p>{% else %}<p><a class="btn" href="{{ url_for('participant_login') }}">Log in to earn and redeem points</a></p>{% endif %}</section>
   {% with messages=get_flashed_messages() %}{% if messages %}{% for message in messages %}<p class="rewards-notice" role="status">{{ message }}</p>{% endfor %}{% endif %}{% endwith %}
   <section><h2>Available Rewards</h2><div class="rewards-grid">
-  {% for reward in rewards %}<article class="reward-card"><span class="reward-icon">🎁</span><p class="reward-business">{{ reward.business_name }}</p><h3>{{ reward.title }}</h3><p>{{ reward.description }}</p><p><strong>{{ reward.cost }} points</strong> · {{ reward.stock }} left</p>
-  {% if balance is not none %}<form method="POST" action="{{ url_for('redeem_reward',reward_id=reward.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn" type="submit" {% if reward.stock == 0 or balance < reward.cost %}disabled{% endif %}>{{ 'Out of stock' if reward.stock == 0 else 'Not enough points' if balance < reward.cost else 'Redeem Reward' }}</button></form>{% endif %}</article>
+  {% for reward in rewards %}<article class="reward-card">{% set title = reward.title|lower %}
+  <span class="reward-icon" aria-hidden="true">
+    {% if 'coffee' in title or 'café' in title or 'cafe' in title %}☕
+    {% elif 'pizza' in title %}🍕
+    {% elif 'burger' in title %}🍔
+    {% elif 'smoothie' in title or 'juice' in title %}🥤
+    {% elif 'ice cream' in title or 'gelato' in title %}🍦
+    {% elif 'plant' in title or 'seed' in title %}🪴
+    {% elif 'bottle' in title %}💧
+    {% elif 'bag' in title or 'tote' in title %}🛍️
+    {% elif 'meal' in title or 'food' in title or 'lunch' in title %}🍽️
+    {% elif 'movie' in title or 'cinema' in title %}🎬
+    {% elif 'gym' in title or 'fitness' in title %}🏋️
+    {% elif 'discount' in title or '%' in title %}🏷️
+    {% elif 'voucher' in title or 'gift card' in title %}🎟️
+    {% else %}🎁{% endif %}
+  </span><p class="reward-business">{{ reward.business_name }}</p><h3>{{ reward.title }}</h3><p>{{ reward.description }}</p><p><strong>{{ reward.cost }} points</strong> · {{ reward.stock }} left</p>
+  {% if balance is not none %}<form class="redeem-form" data-title="{{ reward.title }}" data-cost="{{ reward.cost }}" data-balance="{{ balance }}" method="POST" action="{{ url_for('redeem_reward',reward_id=reward.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn" type="submit" {% if reward.stock == 0 or balance < reward.cost %}disabled{% endif %}>{{ 'Out of stock' if reward.stock == 0 else 'Not enough points' if balance < reward.cost else 'Redeem Reward' }}</button></form>{% endif %}</article>
   {% else %}<p>No rewards available yet. Check back soon!</p>{% endfor %}
   </div></section>
   {% if balance is not none %}<section class="rewards-history"><h2>My Redemptions</h2>{% for item in history %}<p>✓ {{ item.title }} — {{ item.points_spent }} points · {{ item.created_at[:10] }}</p>{% else %}<p>You haven't redeemed any rewards yet.</p>{% endfor %}</section>{% endif %}
   <p class="rewards-footer"><a href="{{ url_for('business_register') }}">Own a local business? Offer a reward →</a></p>
+  <dialog id="redeem-confirm" class="reward-dialog">
+    <div class="reward-dialog-icon">🎁</div>
+    <h2 id="confirm-title">Redeem reward?</h2>
+    <p id="confirm-cost"></p>
+    <p id="confirm-balance" class="reward-summary"></p>
+    <div class="reward-actions">
+      <button type="button" class="reward-cancel" id="cancel-reward">No, cancel</button>
+      <button type="button" class="btn" id="confirm-reward">Yes, redeem</button>
+    </div>
+  </dialog>
+  {% if claimed %}
+  <dialog id="reward-success" class="reward-dialog">
+    <div class="reward-celebration" aria-hidden="true">✦ <span>✓</span> ✦</div>
+    <h2>Reward claimed!</h2>
+    <p>Your community efforts have paid off.</p>
+    <div class="reward-summary">
+      <h3>{{ claimed.title }}</h3>
+      <p>{{ claimed.business }}</p>
+      <p>−{{ claimed.cost }} points</p>
+      <strong>{{ balance }} points remaining</strong>
+    </div>
+    <p>Show your redemption history to the business to arrange collection.</p>
+    <form method="dialog"><button class="btn">Awesome!</button></form>
+  </dialog>
+  {% endif %}
 </main>
+<style>
+.reward-dialog { width: min(420px, 90vw); box-sizing: border-box; border: 0; border-radius: 20px; padding: 28px; text-align: center; color: #20382b; background: #fff; box-shadow: 0 18px 70px #0004; }
+.reward-dialog::backdrop { background: #10251dcc; }
+.reward-dialog h2 { margin: 12px 0; }
+.reward-dialog-icon { font-size: 42px; }
+.reward-summary { background: #edf6ef; border-radius: 12px; padding: 16px; margin: 18px 0; }
+.reward-summary p, .reward-summary h3 { margin: 6px 0; }
+.reward-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.reward-cancel { border: 1px solid #b8c8bd; background: white; color: #20382b; border-radius: 8px; padding: 10px 16px; cursor: pointer; font: inherit; }
+.reward-celebration { color: #c69b35; font-size: 28px; display: flex; align-items: center; justify-content: center; gap: 18px; }
+.reward-celebration span { display: grid; place-items: center; width: 76px; height: 76px; border-radius: 50%; background: #28754b; color: white; font-size: 44px; box-shadow: 0 0 0 8px #e2f3e7; animation: reward-pop .45s ease-out; }
+@keyframes reward-pop { from { transform: scale(.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .reward-celebration span { animation: none; } }
+</style>
+<script>
+  // ask for confirmation before submitting a redemption
+  const confirmDialog = document.getElementById('redeem-confirm');
+  let selectedForm = null;
+  document.querySelectorAll('.redeem-form').forEach(function(form) {
+    form.addEventListener('submit', function(event) {
+      event.preventDefault();
+      selectedForm = form;
+      document.getElementById('confirm-title').textContent = 'Redeem ' + form.dataset.title + '?';
+      document.getElementById('confirm-cost').textContent = 'This reward will cost you ' + form.dataset.cost + ' points.';
+      document.getElementById('confirm-balance').textContent = 'Current balance: ' + form.dataset.balance + ' points | Remaining: ' + (Number(form.dataset.balance) - Number(form.dataset.cost)) + ' points';
+      confirmDialog.showModal();
+    });
+  });
+  document.getElementById('cancel-reward').addEventListener('click', function() {
+    confirmDialog.close();
+  });
+  document.getElementById('confirm-reward').addEventListener('click', function() {
+    if (selectedForm) {
+      this.disabled = true;
+      selectedForm.submit();
+    }
+  });
+  // show the celebration only after a successful server-side redemption
+  const successDialog = document.getElementById('reward-success');
+  if (successDialog) {
+    successDialog.showModal();
+  }
+</script>
 {% endblock %}
